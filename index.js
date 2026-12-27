@@ -287,7 +287,9 @@ async function downloadCloudflared() {
 // "Registered tunnel connection" 的日志；token 无效/网络异常时
 // 通常会打印明确的错误信息，或者进程直接退出。
 const TUNNEL_CONNECTED_PATTERN = /registered tunnel connection/i;
-const TUNNEL_ERROR_PATTERN = /(failed to |unable to |unauthorized|context canceled|connection refused)/i;
+// 容器里 cloudflared 常先打印 "failed to sufficiently increase receive buffer size" 警告，
+// 隧道随后仍能正常注册，不能当失败处理。
+const TUNNEL_ERROR_PATTERN = /(failed to (?!sufficiently)|unable to |unauthorized|context canceled|connection refused)/i;
 
 function startArgoTunnel(cfBin, argoPort, argoDomain, argoAuth) {
   return new Promise((resolve) => {
@@ -871,6 +873,15 @@ async function main() {
     if (url === SUB_PATH) {
       res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end(global.SUB_CONTENT || '');
+    } else if (url === SUB_PATH + '-clash') {
+      try {
+        const hb = fs.readFileSync(`${WORLD_DIR}/hb-sub.yaml`);
+        res.writeHead(200, { 'Content-Type': 'text/yaml; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(hb);
+      } catch (e) {
+        res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('home-pool not ready');
+      }
     } else {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       res.end(INDEX_HTML);

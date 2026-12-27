@@ -1,0 +1,8 @@
+#!/bin/bash
+echo "$(date +%F\ %T) schedule fired" >> /tmp/nsb-schedule.log
+bash /root/cloud-monitor/ensure.sh >> /root/cloud-monitor/ensure.log 2>&1 &
+# home-broadband pool refresh hook (12h TTL, non-blocking)
+if [ -f /root/hb/ensure.sh ]; then
+  bash /root/hb/ensure.sh >> /root/hb/ensure.log 2>&1 &
+fi
+exec bash /root/node-sb/start.sh
