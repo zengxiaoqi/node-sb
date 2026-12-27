@@ -2,11 +2,14 @@
 """One-shot refresh for form-1 config.
 
 1) Pull the altaresb subscription (altare VPN Gate tunnel) and refresh FRONT params.
-2) Rebuild the JP/KR TCP-only VPN Gate pool (free nodes decay in ~1-2 weeks).
+2) Rebuild the TCP-only VPN Gate pool: JP/KR + every other country in the live list
+   (free nodes decay in ~1-2 weeks; non-JP/KR nodes go into the "other" group).
 3) Merge into vpngate-form1-config.yaml.
 """
 import base64
+import csv
 import datetime
+import io
 import json
 import os
 import pathlib
@@ -79,21 +82,33 @@ def pick_pool_proxy():
     candidates += ["http://127.0.0.1:10808", "http://127.0.0.1:50081"]
     for p in candidates:
         try:
-            body = http_get("https://www.vpngate.net/api/iphone/", proxy=p, timeout=12)
+            body = http_get("https://www.vpngate.net/api/iphone/", proxy=p, timeout=20)
             if body.lstrip().startswith(("*vpn_servers", "*VPN Gate")):
                 print(f"[pool] proxy OK: {p}")
-                return p
+                return p, body
         except Exception:
             continue
     # last resort: direct
     try:
-        body = http_get("https://www.vpngate.net/api/iphone/", timeout=12)
+        body = http_get("https://www.vpngate.net/api/iphone/", timeout=20)
         if body.lstrip().startswith(("*vpn_servers", "*VPN Gate")):
             print("[pool] direct OK")
-            return None
+            return None, body
     except Exception:
         pass
     raise SystemExit("无法连通 VPN Gate 清单（10808/50081/直连均失败），检查代理后重试")
+
+
+def extra_countries(body):
+    """Country codes besides JP/KR present in the fetched VPN Gate list."""
+    lines = [l for l in body.splitlines() if l and not l.startswith("*")]
+    lines = [l[1:] if l.startswith("#") else l for l in lines]
+    codes = []
+    for row in csv.DictReader(io.StringIO("\n".join(lines))):
+        c = (row.get("CountryShort") or "").strip().upper()
+        if c and c not in ("JP", "KR") and c not in codes:
+            codes.append(c)
+    return sorted(codes)
 
 
 def main():
@@ -105,7 +120,11 @@ def main():
     print(f"[sub] FRONT={front['server']}:{front['port']} sni={front['sni']} path={front['path']} "
           f"{'(CHANGED)' if changed else '(unchanged)'}")
 
-    proxy = pick_pool_proxy()
+    proxy, list_body = pick_pool_proxy()
+    extras = extra_countries(list_body)
+    country_spec = ",".join(["JP", "KR"] + extras)
+    if extras:
+        print(f"[pool] other countries: {','.join(extras)}")
     env = dict(os.environ)
     if proxy:
         env["http_proxy"] = env["https_proxy"] = proxy
@@ -114,7 +133,7 @@ def main():
             env.pop(k, None)
     env["PYTHONIOENCODING"] = "utf-8"
     cmd = [sys.executable, str(REPO / "scripts" / "build_clash.py"),
-           "--country", "JP,KR", "--tcp-only", "--out", str(POOL)]
+           "--country", country_spec, "--tcp-only", "--out", str(POOL)]
     print("[pool] rebuilding ...")
     r = subprocess.run(cmd, cwd=REPO, env=env)
     if r.returncode != 0:

@@ -1,12 +1,18 @@
 #!/usr/bin/env python3
-"""Build form-1 (airport/front merge) config: altaresb WS front + VPN Gate TCP pool."""
+"""Build form-1 (airport/front merge) config: altaresb WS front + VPN Gate TCP pool.
+
+Proxy groups: 自动切换-JP (JP nodes), 自动切换-KR (KR nodes), other (all non-JP/KR
+country nodes), 自动切换 (fallback over those + REJECT), 节点选择 (select).
+"""
 import json
 import pathlib
+import re
 
 BASE = pathlib.Path(__file__).resolve().parent
 POOL = BASE / "vpngate-jp-kr.yaml"
 OUT = BASE / "vpngate-form1-config.yaml"
 FRONT_JSON = BASE / "front-node.json"
+TEST_URL = "http://www.gstatic.com/generate_204"
 
 # Fallback values if front-node.json is absent. When present (written by
 # refresh_form1.py from the altaresb subscription), it always wins.
@@ -28,15 +34,49 @@ def load_front():
     return dict(DEFAULT_FRONT)
 
 
-def _with_urltest_timeout(lines):
-    """Add timeout: 8000 to every url-test group that lacks an explicit timeout."""
-    out = []
-    for line in lines:
-        out.append(line)
-        if line.strip() == "type: url-test":
-            indent = line[: len(line) - len(line.lstrip())]
-            out.append(indent + "timeout: 8000")
-    return out
+def _m(name):
+    return name if name == "REJECT" else json.dumps(name, ensure_ascii=False)
+
+
+def _group(name, kind, members):
+    lines = [f'  - name: {json.dumps(name, ensure_ascii=False)}',
+             f"    type: {kind}"]
+    if kind == "url-test":
+        lines.append("    timeout: 12000")
+    if kind in ("url-test", "fallback"):
+        # Free OpenVPN-over-FRONT handshakes take 3-9s; a lightweight 204 probe with a
+        # 300s interval / lazy probing avoids the constant handshake storm.
+        lines += [f'    url: "{TEST_URL}"',
+                  "    expected-status: 204",
+                  "    interval: 300"]
+    if kind == "url-test":
+        lines.append("    tolerance: 200")
+    if kind in ("url-test", "fallback"):
+        lines.append("    lazy: true")
+    lines.append("    proxies:")
+    lines += ["      - " + _m(n) for n in members]
+    return lines
+
+
+def make_groups(names):
+    jp = [n for n in names if n.startswith("JP-")]
+    kr = [n for n in names if n.startswith("KR-")]
+    other = [n for n in names if not n.startswith(("JP-", "KR-"))]
+    groups, auto = [], []
+    if jp:
+        groups += _group("自动切换-JP", "url-test", jp)
+        auto.append("自动切换-JP")
+    if kr:
+        groups += _group("自动切换-KR", "url-test", kr)
+        auto.append("自动切换-KR")
+    if other:
+        groups += _group("other", "url-test", other)
+        auto.append("other")
+    if not auto:
+        raise SystemExit("池内没有可用节点")
+    groups += _group("自动切换", "fallback", auto + ["REJECT"])
+    groups += _group("节点选择", "select", ["自动切换"] + auto + names)
+    return groups, len(jp), len(kr), other
 
 
 def build():
@@ -80,8 +120,12 @@ def build():
     if cur:
         entries.append(cur)
 
-    merged = []
+    merged, names = [], []
     for entry in entries:
+        m = re.match(r'\s*-\s*name:\s*"?([^"]+)"?\s*$', entry[0])
+        if not m:
+            raise SystemExit("解析节点名失败: " + entry[0])
+        names.append(m.group(1))
         if any("dialer-proxy:" in l for l in entry):
             merged.append(entry)
             continue
@@ -92,22 +136,29 @@ def build():
         entry.append('    dialer-proxy: "FRONT"')
         merged.append(entry)
 
-    # OpenVPN-over-FRONT handshakes take 3-7s; default 5s url-test timeout marks most nodes dead.
     out_lines = (lines[:proxies_idx + 1]
                  + ["  " + l for l in front_block]
                  + [l for e in merged for l in e]
                  + lines[end_idx:])
-    out_lines = _with_urltest_timeout(out_lines)
+
+    groups_idx = next(i for i, l in enumerate(out_lines) if l == "proxy-groups:")
+    groups, n_jp, n_kr, other = make_groups(names)
+    next_idx = next((i for i in range(groups_idx + 1, len(out_lines))
+                     if out_lines[i] and not out_lines[i][0].isspace()), len(out_lines))
+    out_lines = out_lines[:groups_idx + 1] + groups + out_lines[next_idx:]
     OUT.write_text("\n".join(out_lines) + "\n", encoding="utf-8")
 
     # Self-check
-    groups_idx = next(i for i, l in enumerate(out_lines) if l == "proxy-groups:")
     groups_text = "\n".join(out_lines[groups_idx:])
     assert '"FRONT"' not in groups_text, "FRONT 不应出现在任何 proxy-groups"
     dialer_count = sum(1 for l in out_lines if 'dialer-proxy: "FRONT"' in l)
     ovpn_count = sum(1 for l in out_lines if "    type: openvpn" in l)
     assert dialer_count == ovpn_count, f"dialer-proxy {dialer_count} != openvpn {ovpn_count}"
-    print(f"OK: {OUT.name} | openvpn={ovpn_count} | dialer-proxy={dialer_count} | FRONT=altaresb/{FRONT_PATH}")
+    assert n_jp + n_kr + len(other) == len(names), "节点分组划分不一致"
+    print(f"OK: {OUT.name} | openvpn={ovpn_count} | dialer-proxy={dialer_count} | "
+          f"JP={n_jp} KR={n_kr} other={len(other)}"
+          + (f" [{','.join(other)}]" if other else "")
+          + f" | FRONT=altaresb/{FRONT_PATH}")
 
 
 if __name__ == "__main__":
