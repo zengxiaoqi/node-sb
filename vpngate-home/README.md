@@ -4,6 +4,7 @@ node-sb 的家宽节点扩展：用 VPN Gate（TCP）家宽出口池作为节点
 
 代理组：`自动切换-JP`（JP 节点）、`自动切换-KR`（KR 节点）、`other`（其余所有国家/地区的节点合并成一组）、`自动切换`（fallback：以上三组 + REJECT）、`节点选择`（select）。
 刷新时自动抓 VPN Gate 实时清单发现 JP/KR 以外的国家码并建池，`other` 组随之增减（当前源里出现过 TH/RO/US/GB/MY/VN/TW 等单节点小池）。
+规则固定为 `DOMAIN-SUFFIX,chataifree.eu.org,DIRECT` + `MATCH,节点选择`：让订阅/面板域名直连，避免客户端开着 TUN/系统代理时更新自己的订阅被绕进代理链（节点全挂时更新会报 TLS/证书拦截错误）。
 原样放在工作区里的两份代码，现统一收进 node-sb 仓库。
 
 ## 目录

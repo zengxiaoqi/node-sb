@@ -146,6 +146,15 @@ def build():
     next_idx = next((i for i in range(groups_idx + 1, len(out_lines))
                      if out_lines[i] and not out_lines[i][0].isspace()), len(out_lines))
     out_lines = out_lines[:groups_idx + 1] + groups + out_lines[next_idx:]
+
+    # Keep subscription/panel traffic direct so updating the subscription while the
+    # VPN/TUN is active does not loop back through (possibly dead) proxy nodes.
+    rules_idx = next((i for i, l in enumerate(out_lines) if l == "rules:"), None)
+    if rules_idx is not None:
+        out_lines = out_lines[:rules_idx + 1] + [
+            "  - DOMAIN-SUFFIX,chataifree.eu.org,DIRECT",
+            "  - MATCH,节点选择",
+        ]
     OUT.write_text("\n".join(out_lines) + "\n", encoding="utf-8")
 
     # Self-check

@@ -220,6 +220,15 @@ def build_merged(front):
                      if out_lines[i] and not out_lines[i][0].isspace()), len(out_lines))
     out_lines = out_lines[:groups_idx + 1] + groups + out_lines[next_idx:]
 
+    # Keep subscription/panel traffic direct so updating the subscription while the
+    # VPN/TUN is active does not loop back through (possibly dead) proxy nodes.
+    rules_idx = next((i for i, l in enumerate(out_lines) if l == "rules:"), None)
+    if rules_idx is not None:
+        out_lines = out_lines[:rules_idx + 1] + [
+            "  - DOMAIN-SUFFIX,chataifree.eu.org,DIRECT",
+            "  - MATCH,节点选择",
+        ]
+
     groups_text = "\n".join(out_lines[groups_idx:])
     assert '"FRONT"' not in groups_text, "FRONT must not appear in proxy-groups"
     dialer_count = sum(1 for l in out_lines if 'dialer-proxy: "FRONT"' in l)

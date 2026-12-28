@@ -3369,4 +3369,5 @@ proxy-groups:
       - "TH-01-vpn286302575-5da9"
       - "US-01-vpn398413002-d98b"
 rules:
+  - DOMAIN-SUFFIX,chataifree.eu.org,DIRECT
   - MATCH,节点选择
