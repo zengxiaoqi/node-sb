@@ -2,7 +2,7 @@
 # Called from /root/nsb-up.sh every 5 min via the Altare schedule.
 # Rebuilds the home-broadband pool when the published YAML is missing or older than TTL.
 set -u
-TTL="${HB_TTL:-43200}"   # 12h
+TTL="${HB_TTL:-10800}"   # 3h (refresh_hb.py also active-probes nodes)
 OUT=/root/world/hb-sub.yaml
 LOG=/root/hb/refresh.log
 

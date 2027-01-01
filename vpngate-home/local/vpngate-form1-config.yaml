@@ -3255,11 +3255,11 @@ proxies:
 proxy-groups:
   - name: "自动切换-JP"
     type: url-test
-    timeout: 12000
+    timeout: 15000
     url: "http://www.gstatic.com/generate_204"
     expected-status: 204
-    interval: 300
-    tolerance: 200
+    interval: 600
+    tolerance: 300
     lazy: true
     proxies:
       - "JP-01-vpn308777803-5dc5"
@@ -3280,11 +3280,11 @@ proxy-groups:
       - "JP-16-vpn301432893-9f96"
   - name: "自动切换-KR"
     type: url-test
-    timeout: 12000
+    timeout: 15000
     url: "http://www.gstatic.com/generate_204"
     expected-status: 204
-    interval: 300
-    tolerance: 200
+    interval: 600
+    tolerance: 300
     lazy: true
     proxies:
       - "KR-01-vpn818512537-efa5"
@@ -3305,11 +3305,11 @@ proxy-groups:
       - "KR-16-vpn466281884-4e0c"
   - name: "other"
     type: url-test
-    timeout: 12000
+    timeout: 15000
     url: "http://www.gstatic.com/generate_204"
     expected-status: 204
-    interval: 300
-    tolerance: 200
+    interval: 600
+    tolerance: 300
     lazy: true
     proxies:
       - "RO-01-opengw-79e4·备胎-已标记"
@@ -3319,7 +3319,7 @@ proxy-groups:
     type: fallback
     url: "http://www.gstatic.com/generate_204"
     expected-status: 204
-    interval: 300
+    interval: 600
     lazy: true
     proxies:
       - "自动切换-JP"

@@ -42,15 +42,15 @@ def _group(name, kind, members):
     lines = [f'  - name: {json.dumps(name, ensure_ascii=False)}',
              f"    type: {kind}"]
     if kind == "url-test":
-        lines.append("    timeout: 12000")
+        lines.append("    timeout: 15000")
     if kind in ("url-test", "fallback"):
         # Free OpenVPN-over-FRONT handshakes take 3-9s; a lightweight 204 probe with a
-        # 300s interval / lazy probing avoids the constant handshake storm.
+        # 600s interval / lazy probing avoids the constant handshake storm.
         lines += [f'    url: "{TEST_URL}"',
                   "    expected-status: 204",
-                  "    interval: 300"]
+                  "    interval: 600"]
     if kind == "url-test":
-        lines.append("    tolerance: 200")
+        lines.append("    tolerance: 300")
     if kind in ("url-test", "fallback"):
         lines.append("    lazy: true")
     lines.append("    proxies:")
